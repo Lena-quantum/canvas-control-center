@@ -1,0 +1,2068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>bCourses — Command Center</title>
+  <style>
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    :root {
+      --glass: rgba(255,255,255,0.13);
+      --glass-border: rgba(255,255,255,0.28);
+      --glass-hover: rgba(255,255,255,0.2);
+      --blur: blur(22px);
+      --text: rgba(255,255,255,0.92);
+      --text-mid: rgba(255,255,255,0.58);
+      --text-low: rgba(255,255,255,0.35);
+      --accent-purple: rgba(168,140,210,0.9);
+      --accent-blue: rgba(130,160,220,0.9);
+      --radius: 20px;
+      --radius-sm: 12px;
+    }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Helvetica Neue', system-ui, sans-serif;
+      background: linear-gradient(145deg, #d8c4e8 0%, #b8c8e4 28%, #c4b4dc 55%, #a8c0e0 80%, #d0b8e4 100%);
+      min-height: 100vh;
+      position: relative;
+    }
+
+    /* Grain layer */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+      background-size: 200px 200px;
+      opacity: 0.055;
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ─── LAYOUT ─────────────────────────────────────────── */
+    #app {
+      display: grid;
+      grid-template-columns: 1fr 2fr;
+      grid-template-rows: 1fr;
+      height: 100vh;
+      padding: 20px 22px;
+      gap: 16px;
+    }
+
+    /* Voice orb — amorphous blob */
+    #voice-orb {
+      width: 62px; height: 62px;
+      position: relative;
+      flex-shrink: 0;
+      border-radius: 60% 40% 52% 48% / 48% 56% 44% 52%;
+      background: radial-gradient(ellipse at 38% 30%,
+        rgba(255,255,255,0.96) 0%,
+        rgba(210,195,255,0.88) 28%,
+        rgba(160,175,255,0.82) 55%,
+        rgba(190,140,230,0.78) 100%);
+      box-shadow:
+        0 0 0 1.5px rgba(255,255,255,0.45),
+        0 0 28px rgba(175,165,255,0.55),
+        0 6px 20px rgba(100,90,200,0.25),
+        inset 0 1px 0 rgba(255,255,255,0.6);
+      cursor: pointer;
+      animation: morph-orb 7s ease-in-out infinite;
+      transition: box-shadow 0.3s ease;
+    }
+    #voice-orb:hover {
+      box-shadow:
+        0 0 0 2px rgba(255,255,255,0.55),
+        0 0 44px rgba(180,165,255,0.75),
+        0 8px 28px rgba(100,90,200,0.35),
+        inset 0 1px 0 rgba(255,255,255,0.65);
+    }
+    #voice-orb.listening {
+      animation: morph-orb 7s ease-in-out infinite, pulse-orb 1.6s ease-in-out infinite;
+    }
+    @keyframes morph-orb {
+      0%,100% { border-radius: 60% 40% 52% 48% / 48% 56% 44% 52%; }
+      20%      { border-radius: 44% 56% 62% 38% / 56% 42% 58% 44%; }
+      40%      { border-radius: 52% 48% 40% 60% / 62% 44% 56% 38%; }
+      60%      { border-radius: 38% 62% 54% 46% / 46% 60% 40% 54%; }
+      80%      { border-radius: 56% 44% 46% 54% / 40% 50% 60% 50%; }
+    }
+    @keyframes pulse-orb {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(255,255,255,0.5), 0 0 40px rgba(180,165,255,0.7), 0 8px 28px rgba(100,90,200,0.3), inset 0 1px 0 rgba(255,255,255,0.6); }
+      50%       { box-shadow: 0 0 0 8px rgba(180,165,255,0.12), 0 0 64px rgba(180,165,255,0.9), 0 8px 36px rgba(100,90,200,0.45), inset 0 1px 0 rgba(255,255,255,0.6); }
+    }
+
+    /* Week timeline */
+    #week-bar {
+      flex: 1;
+      background: var(--glass);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      padding: 0 20px;
+      display: flex;
+      align-items: center;
+      gap: 0;
+      height: 52px;
+      overflow: hidden;
+    }
+
+    .week-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text-mid);
+      margin-right: 18px;
+      white-space: nowrap;
+    }
+
+    .week-days {
+      display: flex;
+      flex: 1;
+      gap: 4px;
+      align-items: stretch;
+      height: 38px;
+    }
+
+    .day-cell {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.18s;
+      padding: 3px 2px;
+      gap: 3px;
+      position: relative;
+    }
+    .day-cell:hover { background: rgba(255,255,255,0.1); }
+    .day-cell.today {
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.35);
+    }
+    .day-name {
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-low);
+    }
+    .day-cell.today .day-name { color: var(--text); }
+    .day-num {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-mid);
+    }
+    .day-cell.today .day-num { color: var(--text); font-weight: 600; }
+    .day-dots {
+      display: flex; gap: 2px; align-items: center;
+    }
+    .day-dot {
+      width: 4px; height: 4px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.5);
+    }
+    .day-dot.urgent { background: rgba(255,180,160,0.9); }
+    .day-dot.assignment { background: rgba(180,200,255,0.8); }
+
+    /* User avatar area */
+    #user-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+    .user-greeting {
+      text-align: right;
+    }
+    .user-greeting-hi {
+      font-size: 11px;
+      color: var(--text-mid);
+      font-weight: 400;
+    }
+    .user-greeting-name {
+      font-size: 13px;
+      color: var(--text);
+      font-weight: 600;
+    }
+    .user-avatar {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgba(200,180,240,0.8), rgba(160,180,240,0.8));
+      border: 1.5px solid rgba(255,255,255,0.4);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 13px;
+      font-weight: 600;
+      color: rgba(255,255,255,0.9);
+    }
+
+    /* ─── LEFT COLUMN ─────────────────────────────────────── */
+    #left-col {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      min-height: 0;
+      align-items: stretch;
+    }
+
+    /* Orb area: same height as calendar (33vh) + gap (14px)
+       so the course-stack top edge aligns with course-detail-panel */
+    #voice-orb-area {
+      flex: 0 0 calc(33vh + 14px);
+      display: flex;
+      align-items: flex-start;
+      justify-content: flex-start;
+      padding: 0;
+    }
+
+    /* ─── COURSE STACK — fixed order accordion ─────────────── */
+    #course-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .course-card {
+      position: relative;
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border-radius: var(--radius);
+      cursor: pointer;
+      user-select: none;
+      overflow: hidden;
+      /* animate size, colour, opacity together */
+      transition:
+        flex-basis 0.38s cubic-bezier(0.4,0,0.2,1),
+        min-height  0.38s cubic-bezier(0.4,0,0.2,1),
+        padding     0.3s  ease,
+        background  0.25s ease,
+        opacity     0.25s ease,
+        border-color 0.25s ease,
+        box-shadow  0.25s ease;
+    }
+
+    /* ── Expanded (selected) card ── */
+    .course-card.expanded {
+      flex: 1 1 0;
+      min-height: 118px;
+      padding: 18px 20px;
+      background: rgba(255,255,255,0.22);
+      border: 1px solid rgba(255,255,255,0.38);
+      box-shadow: 0 8px 32px rgba(120,100,180,0.18), 0 2px 8px rgba(0,0,0,0.06);
+      opacity: 1;
+    }
+
+    /* ── Compact (unselected) cards ── */
+    .course-card.compact {
+      flex: 0 0 52px;
+      min-height: 52px;
+      padding: 0 18px;
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.16);
+      opacity: 0.68;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .course-card.compact:hover {
+      opacity: 0.92;
+      background: rgba(255,255,255,0.13);
+      border-color: rgba(255,255,255,0.26);
+    }
+
+    /* Compact card inner layout */
+    .compact-accent {
+      width: 3px;
+      height: 28px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .compact-text { flex: 1; min-width: 0; }
+    .compact-name {
+      font-size: 12px; font-weight: 600; color: var(--text);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      line-height: 1.25;
+    }
+    .compact-meta {
+      font-size: 10px; color: var(--text-low);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      margin-top: 2px;
+    }
+    .compact-dot {
+      width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0;
+      background: rgba(255,255,255,0.3);
+    }
+    .compact-dot.soon { background: rgba(255,170,150,0.9); }
+
+    .card-label {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-low);
+      margin-bottom: 6px;
+    }
+    .card-title {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.3;
+      margin-bottom: 4px;
+    }
+    .card-code {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-mid);
+      margin-bottom: 12px;
+    }
+    .card-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .card-deadline {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      color: var(--text-mid);
+    }
+    .card-deadline-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: rgba(255,200,180,0.9);
+    }
+    .card-deadline-dot.soon { background: rgba(255,160,140,1); }
+    .card-progress {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .progress-bar {
+      width: 56px;
+      height: 3px;
+      background: rgba(255,255,255,0.15);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: rgba(255,255,255,0.65);
+      border-radius: 2px;
+      transition: width 0.4s ease;
+    }
+    .progress-label {
+      font-size: 9px;
+      color: var(--text-low);
+    }
+
+    /* ─── CENTER DOTS ─────────────────────────────────────── */
+    #center-nav {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 0 0;
+    }
+    .nav-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.28);
+      cursor: pointer;
+      transition: background 0.2s, transform 0.2s;
+    }
+    .nav-dot:hover, .nav-dot.active { background: rgba(255,255,255,0.7); transform: scale(1.3); }
+
+    /* ─── RIGHT COLUMN ────────────────────────────────────── */
+    #right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    /* ─── CALENDAR PANEL ──────────────────────────────────── */
+    #calendar-panel {
+      flex: 0 0 33vh;
+      min-height: 0;
+      background: rgba(255,255,255,0.11);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    .cal-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 13px 18px 11px;
+      border-bottom: 1px solid rgba(255,255,255,0.08);
+      flex-shrink: 0;
+    }
+    .cal-nav-btn {
+      width: 26px; height: 26px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.18);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 15px; line-height: 1;
+      color: var(--text-mid);
+      transition: background 0.18s, color 0.18s;
+      flex-shrink: 0; user-select: none;
+    }
+    .cal-nav-btn:hover { background: rgba(255,255,255,0.2); color: var(--text); }
+    .cal-nav-btn.disabled { opacity: 0.28; pointer-events: none; }
+
+    .cal-header-center { flex: 1; }
+    .cal-week-title { font-size: 13px; font-weight: 700; color: var(--text); line-height: 1.2; }
+    .cal-week-sub { font-size: 10px; color: var(--text-low); margin-top: 1px; }
+
+    .cal-legend { display: flex; gap: 10px; margin-left: 4px; }
+    .cal-legend-item { display: flex; align-items: center; gap: 5px; font-size: 9px; color: var(--text-low); white-space: nowrap; }
+    .cal-legend-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+
+    /* Day headers */
+    .cal-day-headers {
+      display: grid;
+      grid-template-columns: 44px repeat(7, 1fr);
+      flex-shrink: 0;
+      border-bottom: 1px solid rgba(255,255,255,0.07);
+      padding: 7px 0 5px;
+    }
+    .cal-gutter-head { /* spacer */ }
+    .cal-day-header {
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      padding: 2px 1px;
+    }
+    .cal-day-name {
+      font-size: 9px; font-weight: 600; text-transform: uppercase;
+      letter-spacing: 0.1em; color: var(--text-low);
+    }
+    .cal-day-num-wrap {
+      width: 26px; height: 26px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .cal-day-num { font-size: 13px; font-weight: 500; color: var(--text-mid); }
+    .cal-day-header.today .cal-day-name { color: rgba(255,255,255,0.78); }
+    .cal-day-header.today .cal-day-num-wrap {
+      background: rgba(255,255,255,0.9);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.12), 0 0 0 1px rgba(255,255,255,0.5);
+    }
+    .cal-day-header.today .cal-day-num { color: rgba(75,50,115,0.95); font-weight: 700; }
+
+    .cal-day-badges { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 0 3px; }
+    .cal-day-badge {
+      font-size: 7.5px; font-weight: 600; padding: 1px 3px; border-radius: 3px;
+      background: rgba(255,138,105,0.22); color: rgba(255,185,165,0.95);
+      border: 1px solid rgba(255,138,105,0.28);
+      text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      line-height: 1.45;
+    }
+
+    /* Calendar body */
+    .cal-body { flex: 1; overflow-y: auto; overflow-x: hidden; min-height: 0; }
+    .cal-body::-webkit-scrollbar { width: 4px; }
+    .cal-body::-webkit-scrollbar-track { background: transparent; }
+    .cal-body::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
+
+    /* Time grid */
+    .cal-time-grid { display: flex; }
+    .cal-time-col { width: 44px; flex-shrink: 0; }
+    .cal-time-label {
+      height: 52px; display: flex; align-items: flex-start;
+      justify-content: flex-end; padding-right: 9px; padding-top: 4px;
+      font-size: 9px; font-weight: 500; color: var(--text-low);
+    }
+
+    .cal-days-wrapper { flex: 1; position: relative; overflow: hidden; }
+    .cal-days-grid { display: grid; grid-template-columns: repeat(7, 1fr); height: 100%; }
+    .cal-day-col { position: relative; border-left: 1px solid rgba(255,255,255,0.05); }
+    .cal-hour-slot {
+      height: 52px;
+      border-top: 1px solid rgba(255,255,255,0.06);
+      position: relative;
+    }
+    .cal-hour-slot::after {
+      content: ''; position: absolute; left: 0; right: 0; top: 26px;
+      height: 1px; background: rgba(255,255,255,0.025);
+    }
+
+    /* Events */
+    .cal-event {
+      position: absolute; left: 2px; right: 2px;
+      border-radius: 6px; padding: 3px 5px;
+      overflow: hidden; cursor: pointer;
+      transition: filter 0.15s, transform 0.15s;
+      z-index: 3;
+      border: 1px solid rgba(255,255,255,0.14);
+      backdrop-filter: blur(4px);
+    }
+    .cal-event:hover { filter: brightness(1.15); transform: scaleX(1.02); z-index: 4; }
+    .cal-event-title {
+      font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.95);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.3;
+    }
+    .cal-event-sub {
+      font-size: 7.5px; color: rgba(255,255,255,0.62);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      line-height: 1.3; margin-top: 1px;
+    }
+
+    /* Now line */
+    #cal-now-line {
+      position: absolute; left: 0; right: 0; height: 2px;
+      background: rgba(255,195,170,0.85); z-index: 5; pointer-events: none;
+    }
+    #cal-now-line::before {
+      content: ''; position: absolute; left: -4px; top: -3px;
+      width: 8px; height: 8px; border-radius: 50%;
+      background: rgba(255,185,155,1);
+      box-shadow: 0 0 6px rgba(255,160,120,0.7);
+    }
+
+    /* ─── COURSE DETAIL PANEL ─────────────────────────────── */
+    #course-detail-panel {
+      flex: 1;
+      min-height: 0;
+      background: rgba(255,255,255,0.11);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      overflow-y: auto; overflow-x: hidden;
+      display: flex; flex-direction: column; gap: 0;
+    }
+    #course-detail-panel::-webkit-scrollbar { width: 4px; }
+    #course-detail-panel::-webkit-scrollbar-track { background: transparent; }
+    #course-detail-panel::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 2px; }
+
+    .panel-eyebrow {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-low);
+      margin-bottom: 4px;
+    }
+    .panel-title {
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 2px;
+      line-height: 1.2;
+    }
+    .panel-subtitle {
+      font-size: 12px;
+      color: var(--text-mid);
+      margin-bottom: 22px;
+    }
+
+    /* Roadmap nodes */
+    .roadmap {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      position: relative;
+      margin-bottom: 24px;
+    }
+    .roadmap-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+      position: relative;
+      cursor: pointer;
+      padding: 10px 12px 10px 0;
+      border-radius: var(--radius-sm);
+      transition: background 0.18s;
+    }
+    .roadmap-item:hover { background: rgba(255,255,255,0.08); padding-left: 8px; }
+
+    .roadmap-line-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      flex-shrink: 0;
+      padding-top: 2px;
+    }
+    .roadmap-node {
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.3);
+      background: transparent;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+      transition: all 0.2s;
+      position: relative;
+      z-index: 1;
+    }
+    .roadmap-node.done {
+      background: rgba(255,255,255,0.25);
+      border-color: rgba(255,255,255,0.5);
+    }
+    .roadmap-node.done::after {
+      content: '';
+      width: 8px; height: 5px;
+      border-left: 2px solid rgba(255,255,255,0.9);
+      border-bottom: 2px solid rgba(255,255,255,0.9);
+      transform: rotate(-45deg) translate(1px,-1px);
+      display: block;
+    }
+    .roadmap-node.current {
+      background: rgba(200,180,255,0.5);
+      border-color: rgba(255,255,255,0.7);
+      box-shadow: 0 0 12px rgba(180,160,240,0.6);
+    }
+    .roadmap-node.current::after {
+      content: '';
+      width: 8px; height: 8px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.9);
+      display: block;
+    }
+    .roadmap-connector {
+      width: 1.5px;
+      flex: 1;
+      min-height: 18px;
+      background: linear-gradient(to bottom, rgba(255,255,255,0.25), rgba(255,255,255,0.1));
+    }
+
+    .roadmap-content { flex: 1; padding-top: 1px; }
+    .roadmap-step-label {
+      font-size: 9px; font-weight: 600;
+      letter-spacing: 0.1em; text-transform: uppercase;
+      color: var(--text-low); margin-bottom: 2px;
+    }
+    .roadmap-step-title {
+      font-size: 13px; font-weight: 500;
+      color: var(--text);
+      line-height: 1.3;
+    }
+    .roadmap-item:not(.done-item) .roadmap-step-title { color: var(--text); }
+    .roadmap-item.done-item .roadmap-step-title { color: var(--text-mid); text-decoration: line-through; text-decoration-color: rgba(255,255,255,0.25); }
+    .roadmap-step-meta {
+      font-size: 10px;
+      color: var(--text-low);
+      margin-top: 2px;
+    }
+    .roadmap-badge {
+      display: inline-flex;
+      align-items: center;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 20px;
+      padding: 2px 8px;
+      font-size: 9px;
+      color: var(--text-mid);
+      font-weight: 500;
+      margin-top: 4px;
+    }
+    .roadmap-badge.weight { background: rgba(180,160,240,0.18); border-color: rgba(180,160,240,0.3); }
+
+    /* Divider */
+    .panel-divider {
+      height: 1px;
+      background: rgba(255,255,255,0.1);
+      margin: 16px 0;
+    }
+
+    /* Upcoming section */
+    .upcoming-title {
+      font-size: 10px; font-weight: 700;
+      letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--text-low);
+      margin-bottom: 12px;
+    }
+    .upcoming-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      background: rgba(255,255,255,0.07);
+      border: 1px solid rgba(255,255,255,0.1);
+      margin-bottom: 8px;
+      cursor: pointer;
+      transition: background 0.18s;
+    }
+    .upcoming-item:hover { background: rgba(255,255,255,0.13); }
+    .upcoming-color {
+      width: 3px; height: 32px;
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+    .upcoming-text { flex: 1; }
+    .upcoming-name { font-size: 12px; font-weight: 500; color: var(--text); }
+    .upcoming-course { font-size: 10px; color: var(--text-low); margin-top: 1px; }
+    .upcoming-due {
+      font-size: 10px; font-weight: 600;
+      color: rgba(255,200,180,0.9);
+      white-space: nowrap;
+    }
+
+    /* ─── COURSE DETAIL OVERLAY ─────────────────────────── */
+    #course-overlay {
+      position: fixed; inset: 0;
+      z-index: 100;
+      display: none;
+      align-items: flex-end;
+      justify-content: flex-end;
+      padding: 0;
+    }
+    #course-overlay.open { display: flex; }
+
+    #overlay-backdrop {
+      position: absolute; inset: 0;
+      background: rgba(40,30,60,0.25);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      cursor: pointer;
+    }
+
+    #overlay-panel {
+      position: relative;
+      width: 72%;
+      height: 100%;
+      background: rgba(200,190,225,0.28);
+      backdrop-filter: blur(40px);
+      -webkit-backdrop-filter: blur(40px);
+      border-left: 1px solid rgba(255,255,255,0.3);
+      display: flex;
+      flex-direction: column;
+      transform: translateX(100%);
+      transition: transform 0.38s cubic-bezier(0.32,0.72,0,1);
+      overflow: hidden;
+    }
+    #course-overlay.open #overlay-panel { transform: translateX(0); }
+
+    #overlay-header {
+      padding: 28px 32px 0;
+      flex-shrink: 0;
+    }
+    .overlay-close {
+      display: flex; align-items: center; justify-content: center;
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.2);
+      cursor: pointer;
+      margin-bottom: 20px;
+      font-size: 14px;
+      color: var(--text-mid);
+      transition: background 0.18s;
+      flex-shrink: 0;
+    }
+    .overlay-close:hover { background: rgba(255,255,255,0.22); color: var(--text); }
+
+    .overlay-course-label { font-size: 10px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-low); margin-bottom: 4px; }
+    .overlay-course-title { font-size: 24px; font-weight: 700; color: var(--text); line-height: 1.2; margin-bottom: 4px; }
+    .overlay-course-code { font-size: 13px; color: var(--text-mid); margin-bottom: 20px; }
+
+    /* Section nav */
+    #section-nav {
+      display: flex;
+      gap: 4px;
+      padding: 0 32px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      padding-bottom: 0;
+      margin-bottom: 0;
+      flex-shrink: 0;
+    }
+    .section-tab {
+      padding: 10px 16px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-mid);
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      transition: color 0.18s, border-color 0.18s;
+      white-space: nowrap;
+    }
+    .section-tab:hover { color: var(--text); }
+    .section-tab.active { color: var(--text); border-bottom-color: rgba(255,255,255,0.6); }
+
+    #section-content {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px 32px;
+    }
+    #section-content::-webkit-scrollbar { width: 4px; }
+    #section-content::-webkit-scrollbar-track { background: transparent; }
+    #section-content::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.15); border-radius: 2px; }
+
+    .section-block { margin-bottom: 24px; }
+    .section-block-title {
+      font-size: 10px; font-weight: 700;
+      letter-spacing: 0.12em; text-transform: uppercase;
+      color: var(--text-low); margin-bottom: 10px;
+    }
+
+    .list-item {
+      display: flex; align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: var(--radius-sm);
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(255,255,255,0.12);
+      margin-bottom: 6px;
+      cursor: pointer;
+      transition: background 0.18s;
+    }
+    .list-item:hover { background: rgba(255,255,255,0.15); }
+    .list-item-icon {
+      width: 28px; height: 28px;
+      border-radius: 8px;
+      background: rgba(255,255,255,0.1);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px;
+      flex-shrink: 0;
+    }
+    .list-item-text { flex: 1; }
+    .list-item-title { font-size: 13px; font-weight: 500; color: var(--text); }
+    .list-item-meta { font-size: 10px; color: var(--text-low); margin-top: 1px; }
+    .list-item-right { font-size: 10px; color: var(--text-mid); white-space: nowrap; }
+    .badge-due {
+      display: inline-block;
+      background: rgba(255,180,160,0.2);
+      border: 1px solid rgba(255,180,160,0.35);
+      border-radius: 20px;
+      padding: 2px 8px;
+      font-size: 9px; font-weight: 600;
+      color: rgba(255,200,185,0.9);
+    }
+
+    /* ─── VOICE AGENT PANEL ──────────────────────────────── */
+    #voice-panel {
+      position: fixed;
+      top: 80px; left: 24px;
+      width: 320px;
+      max-height: 460px;
+      background: rgba(190,180,220,0.28);
+      backdrop-filter: blur(36px);
+      -webkit-backdrop-filter: blur(36px);
+      border: 1px solid rgba(255,255,255,0.32);
+      border-radius: 22px;
+      z-index: 200;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 16px 48px rgba(80,60,140,0.2), 0 4px 16px rgba(0,0,0,0.08);
+      transform: translateY(-8px) scale(0.96);
+      opacity: 0;
+      transition: transform 0.26s cubic-bezier(0.34,1.56,0.64,1), opacity 0.22s ease;
+    }
+    #voice-panel.open {
+      display: flex;
+      transform: translateY(0) scale(1);
+      opacity: 1;
+    }
+
+    .voice-panel-header {
+      padding: 16px 18px 12px;
+      border-bottom: 1px solid rgba(255,255,255,0.1);
+      display: flex; align-items: center; gap: 10px;
+    }
+    .voice-panel-orb-mini {
+      width: 28px; height: 28px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 32%, rgba(255,255,255,0.9) 0%, rgba(180,190,240,0.8) 45%, rgba(100,120,210,0.7) 100%);
+      box-shadow: 0 0 14px rgba(160,180,240,0.5);
+      flex-shrink: 0;
+    }
+    .voice-panel-title { font-size: 13px; font-weight: 600; color: var(--text); }
+    .voice-panel-sub { font-size: 10px; color: var(--text-low); }
+    .voice-panel-close {
+      margin-left: auto;
+      width: 22px; height: 22px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.1);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 11px; color: var(--text-mid);
+    }
+
+    #chat-messages {
+      flex: 1; overflow-y: auto;
+      padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    #chat-messages::-webkit-scrollbar { display: none; }
+
+    .msg {
+      max-width: 88%;
+      padding: 9px 13px;
+      border-radius: 14px;
+      font-size: 12px; line-height: 1.45;
+    }
+    .msg.agent {
+      background: rgba(255,255,255,0.12);
+      border: 1px solid rgba(255,255,255,0.15);
+      color: var(--text);
+      align-self: flex-start;
+      border-bottom-left-radius: 4px;
+    }
+    .msg.user {
+      background: rgba(180,160,240,0.3);
+      border: 1px solid rgba(180,160,240,0.35);
+      color: var(--text);
+      align-self: flex-end;
+      border-bottom-right-radius: 4px;
+    }
+
+    .voice-input-area {
+      padding: 10px 14px 14px;
+      display: flex; gap: 8px; align-items: center;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    #voice-input {
+      flex: 1;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.18);
+      border-radius: 20px;
+      padding: 8px 14px;
+      font-size: 12px;
+      color: var(--text);
+      outline: none;
+      font-family: inherit;
+    }
+    #voice-input::placeholder { color: var(--text-low); }
+    #voice-input:focus { border-color: rgba(255,255,255,0.35); background: rgba(255,255,255,0.15); }
+    .voice-send {
+      width: 32px; height: 32px;
+      border-radius: 50%;
+      background: rgba(180,160,240,0.4);
+      border: 1px solid rgba(255,255,255,0.2);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 12px;
+      transition: background 0.18s;
+      color: white;
+    }
+    .voice-send:hover { background: rgba(180,160,240,0.6); }
+
+    /* Typing indicator */
+    .typing-dots {
+      display: flex; gap: 3px; align-items: center; padding: 4px 0;
+    }
+    .typing-dots span {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.5);
+      animation: typing-bounce 1.1s ease-in-out infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: 0.18s; }
+    .typing-dots span:nth-child(3) { animation-delay: 0.36s; }
+    @keyframes typing-bounce {
+      0%, 80%, 100% { transform: translateY(0); opacity: 0.5; }
+      40% { transform: translateY(-5px); opacity: 1; }
+    }
+
+    /* ─── MISC ─────────────────────────────────────────────── */
+    .animate-in {
+      animation: fadeUp 0.4s cubic-bezier(0.34,1.56,0.64,1) forwards;
+    }
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* scrollbar for overlay panel */
+    * { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
+
+    /* ─── CALENDAR EVENT POPUP ────────────────────────────── */
+    #cal-popup {
+      position: fixed; inset: 0;
+      z-index: 600;
+      pointer-events: none;
+    }
+    #cal-popup.open { pointer-events: all; }
+    #cal-popup-backdrop { position: absolute; inset: 0; }
+
+    #cal-popup-card {
+      position: absolute;
+      width: 260px;
+      background: rgba(215,205,240,0.32);
+      backdrop-filter: blur(44px);
+      -webkit-backdrop-filter: blur(44px);
+      border: 1px solid rgba(255,255,255,0.34);
+      border-radius: 18px;
+      box-shadow: 0 20px 56px rgba(50,30,110,0.28), 0 4px 16px rgba(0,0,0,0.1);
+      overflow: hidden;
+      opacity: 0;
+      transform: scale(0.9) translateY(8px);
+      transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.34,1.56,0.64,1);
+      pointer-events: none;
+    }
+    #cal-popup.open #cal-popup-card {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+      pointer-events: all;
+    }
+
+    .cal-popup-accent { height: 3.5px; width: 100%; }
+    .cal-popup-body { padding: 13px 16px 15px; position: relative; }
+
+    .cal-popup-close {
+      position: absolute; top: 10px; right: 12px;
+      width: 20px; height: 20px; border-radius: 50%;
+      background: rgba(255,255,255,0.12);
+      display: flex; align-items: center; justify-content: center;
+      cursor: pointer; font-size: 10px; color: var(--text-mid);
+      transition: background 0.15s;
+    }
+    .cal-popup-close:hover { background: rgba(255,255,255,0.24); color: var(--text); }
+
+    .cal-popup-type {
+      font-size: 8px; font-weight: 700; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--text-low); margin-bottom: 4px;
+    }
+    .cal-popup-title {
+      font-size: 14px; font-weight: 700; color: var(--text);
+      line-height: 1.25; margin-bottom: 2px; padding-right: 22px;
+    }
+    .cal-popup-course { font-size: 10px; color: var(--text-mid); margin-bottom: 12px; }
+
+    .cal-popup-rows { display: flex; flex-direction: column; gap: 7px; margin-bottom: 13px; }
+    .cal-popup-row {
+      display: flex; align-items: flex-start; gap: 8px;
+      font-size: 11px; color: var(--text-mid); line-height: 1.4;
+    }
+    .cal-popup-row-icon { font-size: 11px; flex-shrink: 0; width: 16px; text-align: center; margin-top: 0.5px; }
+
+    .cal-popup-action {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 9px 12px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.2);
+      border-radius: 10px;
+      font-size: 11px; font-weight: 600; color: var(--text);
+      cursor: pointer; transition: background 0.18s;
+    }
+    .cal-popup-action:hover { background: rgba(255,255,255,0.2); }
+
+  </style>
+</head>
+<body>
+
+<div id="app">
+
+  <!-- ── LEFT COLUMN: orb + course stack ── -->
+  <div id="left-col">
+    <div id="voice-orb-area">
+      <div id="voice-orb" title="Ask your AI assistant"></div>
+    </div>
+    <div id="course-stack"></div>
+  </div>
+
+  <!-- ── RIGHT COLUMN: calendar + course detail ── -->
+  <div id="right-col">
+
+    <!-- Calendar panel (top 1/3 of screen height) -->
+    <div id="calendar-panel">
+      <div class="cal-header">
+        <div class="cal-nav-btn disabled" id="cal-prev">&#8249;</div>
+        <div class="cal-header-center">
+          <div class="cal-week-title" id="cal-week-title">Week 9</div>
+          <div class="cal-week-sub" id="cal-week-sub">Mar 2–8, 2026</div>
+        </div>
+        <div class="cal-nav-btn" id="cal-next">&#8250;</div>
+        <div class="cal-legend">
+          <div class="cal-legend-item"><div class="cal-legend-dot" style="background:rgba(185,148,248,0.85)"></div>Class</div>
+          <div class="cal-legend-item"><div class="cal-legend-dot" style="background:rgba(138,208,162,0.85)"></div>Study</div>
+          <div class="cal-legend-item"><div class="cal-legend-dot" style="background:rgba(255,148,112,0.85)"></div>Due</div>
+        </div>
+      </div>
+      <div class="cal-day-headers" id="cal-day-headers">
+        <div class="cal-gutter-head"></div>
+      </div>
+      <div class="cal-body" id="cal-body"></div>
+    </div>
+
+    <!-- Course detail panel (remaining height) -->
+    <div id="course-detail-panel"></div>
+
+  </div>
+
+</div>
+
+<!-- ── COURSE DETAIL OVERLAY ── -->
+<div id="course-overlay">
+  <div id="overlay-backdrop"></div>
+  <div id="overlay-panel">
+    <div id="overlay-header">
+      <div class="overlay-close" id="overlay-close">&#x2715;</div>
+      <div class="overlay-course-label">Course</div>
+      <div class="overlay-course-title" id="overlay-title">—</div>
+      <div class="overlay-course-code" id="overlay-code">—</div>
+    </div>
+    <div id="section-nav"></div>
+    <div id="section-content"></div>
+  </div>
+</div>
+
+<!-- ── VOICE AGENT PANEL ── -->
+<div id="voice-panel">
+  <div class="voice-panel-header">
+    <div class="voice-panel-orb-mini"></div>
+    <div>
+      <div class="voice-panel-title">Academic Assistant</div>
+      <div class="voice-panel-sub">Ask anything about your courses</div>
+    </div>
+    <div class="voice-panel-close" id="voice-panel-close">&#x2715;</div>
+  </div>
+  <div id="chat-messages"></div>
+  <div class="voice-input-area">
+    <input id="voice-input" type="text" placeholder="Ask about assignments, deadlines…" />
+    <div class="voice-send" id="voice-send">&#x2191;</div>
+  </div>
+</div>
+
+<!-- ── CALENDAR EVENT POPUP ── -->
+<div id="cal-popup">
+  <div id="cal-popup-backdrop"></div>
+  <div id="cal-popup-card">
+    <div class="cal-popup-accent"></div>
+    <div class="cal-popup-body">
+      <div class="cal-popup-close" id="cal-popup-close">&#x2715;</div>
+      <div class="cal-popup-type">Class</div>
+      <div class="cal-popup-title">—</div>
+      <div class="cal-popup-course">—</div>
+      <div class="cal-popup-rows"></div>
+      <div class="cal-popup-action" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────
+//  DATA
+// ─────────────────────────────────────────────────────────────
+const COURSES = [
+  {
+    id: 1,
+    name: "Design Thinking & Innovation",
+    code: "INFO 214",
+    progress: 65,
+    nextDeadline: "Mar 7",
+    nextItem: "Prototype Presentation",
+    urgency: "soon",
+    colorAccent: "rgba(200,170,255,0.7)",
+    nextSteps: [
+      { label: "Week 7", title: "Conduct user interviews", done: true },
+      { label: "Week 8", title: "Synthesize findings & define problem", done: true },
+      { label: "Week 9", title: "Build lo-fi prototype", done: false, current: true, meta: "Due Mar 7 · 30% of grade" },
+      { label: "Week 9", title: "In-class critique presentation", done: false, meta: "Mar 7 · Mandatory attendance" },
+      { label: "Week 10", title: "Submit feedback notes on bCourses", done: false, meta: "After class · 5% of grade" },
+    ],
+    upcoming: [
+      { name: "Prototype Presentation", due: "Mar 7", weight: "30%" },
+      { name: "Feedback Notes Submission", due: "Mar 8", weight: "5%" },
+      { name: "Final Project Report", due: "Mar 21", weight: "40%" },
+    ],
+    sections: {
+      Assignments: [
+        { icon: "📎", title: "Prototype Presentation", meta: "Due Mar 7 · 30%", right: "upcoming" },
+        { icon: "📄", title: "User Research Report", meta: "Due Mar 14 · 20%", right: "upcoming" },
+        { icon: "✅", title: "Interview Notes", meta: "Submitted Feb 21 · 10%", right: "done" },
+        { icon: "✅", title: "Problem Statement", meta: "Submitted Feb 28 · 15%", right: "done" },
+      ],
+      Files: [
+        { icon: "📋", title: "Week 9 — Prototyping Methods", meta: "Lecture slides · PDF" },
+        { icon: "📋", title: "Design Brief Template", meta: "Template · DOCX" },
+        { icon: "📋", title: "Interview Guide", meta: "Resource · PDF" },
+        { icon: "📋", title: "Figma Starter Kit", meta: "Resource · Figma link" },
+        { icon: "📋", title: "Syllabus", meta: "Course document · PDF" },
+      ],
+      Discussions: [
+        { icon: "💬", title: "Critique Feedback — Post your notes here", meta: "3 replies · Due Mar 8" },
+        { icon: "💬", title: "Midpoint check-in: What's your feature?", meta: "12 replies · Closed" },
+        { icon: "💬", title: "Reading Reflection #3", meta: "8 replies · Closed" },
+      ],
+      Calendar: [
+        { icon: "📅", title: "Prototype Presentation (In-class)", meta: "Mar 7, 9:30–11:00 AM · Room 202" },
+        { icon: "📅", title: "Office Hours — Prof. Ramirez", meta: "Mar 6, 2:00–4:00 PM · Zoom" },
+        { icon: "📅", title: "Final Project Workshop", meta: "Mar 12, 9:30–11:00 AM · Room 202" },
+      ],
+      Announcements: [
+        { icon: "📢", title: "Reminder: Bring your laptop on Friday", meta: "Posted Mar 3 by Prof. Ramirez" },
+        { icon: "📢", title: "Figma Pro access — claim yours", meta: "Posted Feb 28 by Prof. Ramirez" },
+      ],
+    }
+  },
+  {
+    id: 2,
+    name: "Human-Computer Interaction",
+    code: "INFO 247",
+    progress: 48,
+    nextDeadline: "Mar 10",
+    nextItem: "Usability Study Report",
+    urgency: "normal",
+    colorAccent: "rgba(160,190,255,0.7)",
+    nextSteps: [
+      { label: "Week 7", title: "Define evaluation methodology", done: true },
+      { label: "Week 8", title: "Recruit participants & conduct study", done: true },
+      { label: "Week 9", title: "Analyze findings & code themes", done: false, current: true, meta: "In progress" },
+      { label: "Week 9", title: "Write Usability Study Report", done: false, meta: "Due Mar 10 · 25% of grade" },
+      { label: "Week 11", title: "Redesign iteration based on findings", done: false },
+    ],
+    upcoming: [
+      { name: "Usability Study Report", due: "Mar 10", weight: "25%" },
+      { name: "Redesign Iteration", due: "Mar 24", weight: "30%" },
+    ],
+    sections: {
+      Assignments: [
+        { icon: "📎", title: "Usability Study Report", meta: "Due Mar 10 · 25%", right: "upcoming" },
+        { icon: "📎", title: "Redesign Iteration", meta: "Due Mar 24 · 30%", right: "upcoming" },
+        { icon: "✅", title: "Cognitive Walkthrough", meta: "Submitted Feb 18 · 15%", right: "done" },
+      ],
+      Files: [
+        { icon: "📋", title: "Week 9 — Usability Testing", meta: "Lecture slides · PDF" },
+        { icon: "📋", title: "Evaluation Methods Overview", meta: "Reading · PDF" },
+        { icon: "📋", title: "Consent Form Template", meta: "Template · DOCX" },
+        { icon: "📋", title: "Affinity Diagram Guide", meta: "Resource · PDF" },
+      ],
+      Discussions: [
+        { icon: "💬", title: "Study debrief: what surprised you?", meta: "5 replies · Due Mar 11" },
+        { icon: "💬", title: "Nielsen's Heuristics in the wild", meta: "9 replies · Closed" },
+      ],
+      Calendar: [
+        { icon: "📅", title: "Class — Heuristic Evaluation Workshop", meta: "Mar 10, 2:00–3:30 PM · Room 310" },
+        { icon: "📅", title: "Project Team Check-in", meta: "Mar 8, 4:00–5:00 PM · Zoom" },
+      ],
+      Announcements: [
+        { icon: "📢", title: "Report rubric posted", meta: "Posted Mar 1 by Prof. Chen" },
+      ],
+    }
+  },
+  {
+    id: 3,
+    name: "Leadership in Organizations",
+    code: "MBA 204",
+    progress: 38,
+    nextDeadline: "Mar 14",
+    nextItem: "Case Analysis Paper",
+    urgency: "normal",
+    colorAccent: "rgba(200,210,255,0.6)",
+    nextSteps: [
+      { label: "Week 8", title: "Read assigned cases (Kotter & Heifetz)", done: true },
+      { label: "Week 9", title: "Outline argument structure", done: false, current: true, meta: "Due Mar 9" },
+      { label: "Week 9", title: "Draft Case Analysis Paper", done: false, meta: "Due Mar 14 · 20% of grade" },
+      { label: "Week 10", title: "Peer review exchange", done: false },
+      { label: "Week 11", title: "Final revised submission", done: false, meta: "Mar 21 · 20%" },
+    ],
+    upcoming: [
+      { name: "Case Analysis Paper (Draft)", due: "Mar 14", weight: "20%" },
+      { name: "Leadership Reflection", due: "Mar 28", weight: "15%" },
+    ],
+    sections: {
+      Assignments: [
+        { icon: "📎", title: "Case Analysis Paper", meta: "Due Mar 14 · 20%", right: "upcoming" },
+        { icon: "📎", title: "Leadership Reflection", meta: "Due Mar 28 · 15%", right: "upcoming" },
+        { icon: "✅", title: "Case Discussion #1", meta: "Submitted Feb 10", right: "done" },
+      ],
+      Files: [
+        { icon: "📋", title: "Kotter — Leading Change (excerpt)", meta: "Reading · PDF" },
+        { icon: "📋", title: "Heifetz — Adaptive Leadership", meta: "Reading · PDF" },
+        { icon: "📋", title: "Paper Guidelines", meta: "Assignment brief · PDF" },
+      ],
+      Discussions: [
+        { icon: "💬", title: "Is adaptive leadership still relevant?", meta: "14 replies · Active" },
+        { icon: "💬", title: "Your leadership role model — and why", meta: "20 replies · Closed" },
+      ],
+      Calendar: [
+        { icon: "📅", title: "Class — Authentic Leadership", meta: "Mar 11, 10:00–11:30 AM · Room 102" },
+        { icon: "📅", title: "Paper due via bCourses", meta: "Mar 14, 11:59 PM · Online" },
+      ],
+      Announcements: [
+        { icon: "📢", title: "Guest speaker confirmed — March 11", meta: "Posted Mar 2 by Prof. Williams" },
+      ],
+    }
+  },
+  {
+    id: 4,
+    name: "Data Science Fundamentals",
+    code: "INFO 159",
+    progress: 52,
+    nextDeadline: "Mar 19",
+    nextItem: "ML Assignment 3",
+    urgency: "low",
+    colorAccent: "rgba(170,220,220,0.5)",
+    nextSteps: [
+      { label: "Week 8", title: "Review classification algorithms lecture", done: true },
+      { label: "Week 9", title: "Complete Jupyter notebook tasks", done: false, current: true, meta: "Due Mar 19" },
+      { label: "Week 10", title: "Model evaluation & write-up", done: false, meta: "Part of Assignment 3" },
+      { label: "Week 11", title: "Final project kickoff", done: false },
+    ],
+    upcoming: [
+      { name: "ML Assignment 3", due: "Mar 19", weight: "15%" },
+      { name: "Final Project Proposal", due: "Apr 4", weight: "10%" },
+    ],
+    sections: {
+      Assignments: [
+        { icon: "📎", title: "ML Assignment 3 — Classification", meta: "Due Mar 19 · 15%", right: "upcoming" },
+        { icon: "📎", title: "Final Project Proposal", meta: "Due Apr 4 · 10%", right: "upcoming" },
+        { icon: "✅", title: "Assignment 2 — Regression", meta: "Submitted Feb 22 · 15%", right: "done" },
+      ],
+      Files: [
+        { icon: "📋", title: "Lecture 9 — Decision Trees & Forests", meta: "Slides · PDF" },
+        { icon: "📋", title: "Assignment 3 Starter Notebook", meta: "Jupyter · .ipynb" },
+        { icon: "📋", title: "scikit-learn Cheatsheet", meta: "Reference · PDF" },
+      ],
+      Discussions: [
+        { icon: "💬", title: "Notebook Q&A — post blockers here", meta: "7 replies · Active" },
+        { icon: "💬", title: "Assignment 2 solutions discussion", meta: "11 replies · Closed" },
+      ],
+      Calendar: [
+        { icon: "📅", title: "Lecture — Ensemble Methods", meta: "Mar 10, 3:30–5:00 PM · 306 Soda" },
+        { icon: "📅", title: "Lab Section", meta: "Mar 12, 3:30–5:00 PM · 302 Soda" },
+      ],
+      Announcements: [
+        { icon: "📢", title: "Office hours moved to Thursday 3–5pm", meta: "Posted Mar 3 by GSI" },
+      ],
+    }
+  },
+  {
+    id: 5,
+    name: "Product Strategy",
+    code: "MBA 290",
+    progress: 30,
+    nextDeadline: "Mar 21",
+    nextItem: "Market Analysis",
+    urgency: "low",
+    colorAccent: "rgba(220,200,230,0.5)",
+    nextSteps: [
+      { label: "Week 8", title: "Define market scope & methodology", done: true },
+      { label: "Week 9", title: "Research competitive landscape", done: false, current: true, meta: "In progress" },
+      { label: "Week 10", title: "Segment analysis & TAM/SAM/SOM", done: false, meta: "Part of Market Analysis" },
+      { label: "Week 10", title: "Submit Market Analysis deck", done: false, meta: "Due Mar 21 · 20%" },
+      { label: "Week 12", title: "Strategy recommendation presentation", done: false },
+    ],
+    upcoming: [
+      { name: "Market Analysis Deck", due: "Mar 21", weight: "20%" },
+      { name: "Strategy Presentation", due: "Apr 11", weight: "35%" },
+    ],
+    sections: {
+      Assignments: [
+        { icon: "📎", title: "Market Analysis Deck", meta: "Due Mar 21 · 20%", right: "upcoming" },
+        { icon: "📎", title: "Strategy Presentation", meta: "Due Apr 11 · 35%", right: "upcoming" },
+        { icon: "✅", title: "Company Selection & Rationale", meta: "Submitted Feb 14 · 5%", right: "done" },
+      ],
+      Files: [
+        { icon: "📋", title: "Lecture 9 — Go-To-Market Strategy", meta: "Slides · PDF" },
+        { icon: "📋", title: "Market Analysis Framework", meta: "Template · PPTX" },
+        { icon: "📋", title: "Porter's Five Forces Reference", meta: "Reading · PDF" },
+      ],
+      Discussions: [
+        { icon: "💬", title: "Share your company pick — any surprises?", meta: "18 replies · Active" },
+        { icon: "💬", title: "Product-market fit: real or myth?", meta: "22 replies · Closed" },
+      ],
+      Calendar: [
+        { icon: "📅", title: "Class — Pricing Strategy Workshop", meta: "Mar 12, 1:00–2:30 PM · Room 220" },
+        { icon: "📅", title: "Market Analysis Deck due", meta: "Mar 21, 11:59 PM · Online" },
+      ],
+      Announcements: [
+        { icon: "📢", title: "Deck template updated — please use v2", meta: "Posted Mar 4 by Prof. Kim" },
+      ],
+    }
+  }
+];
+
+// Week data (week of Mar 2–8) — used by top mini week bar
+const WEEK = [
+  { name: "Mon", num: 2, events: [] },
+  { name: "Tue", num: 3, events: ["assignment"] },
+  { name: "Wed", num: 4, events: ["assignment"] },
+  { name: "Thu", num: 5, events: ["assignment"] },
+  { name: "Fri", num: 6, events: [] },
+  { name: "Sat", num: 7, events: ["urgent"], deadline: "Prototype Presentation" },
+  { name: "Sun", num: 8, events: [], today: true },
+];
+
+// ─────────────────────────────────────────────────────────────
+//  CALENDAR DATA
+// ─────────────────────────────────────────────────────────────
+const CAL_START_HOUR = 8;
+const CAL_END_HOUR   = 22;
+const HOUR_HEIGHT    = 52;
+
+// Base date: Monday March 2, 2026 (start of week 9)
+const BASE_DATE = new Date(2026, 2, 2);
+const TODAY_DATE = new Date();
+const TODAY_STR  = `${TODAY_DATE.getFullYear()}-${String(TODAY_DATE.getMonth()+1).padStart(2,'0')}-${String(TODAY_DATE.getDate()).padStart(2,'0')}`;
+
+const CLASS_COLORS = {
+  'INFO 214': 'rgba(182,145,250,0.84)',
+  'INFO 247': 'rgba(120,162,242,0.84)',
+  'MBA 204':  'rgba(158,196,252,0.84)',
+  'INFO 159': 'rgba(98,196,184,0.84)',
+  'MBA 290':  'rgba(206,175,240,0.84)',
+};
+const STUDY_COLOR  = 'rgba(128,204,155,0.82)';
+const ASSIGN_COLOR = 'rgba(252,138,105,0.88)';
+
+// Course ID lookup
+const COURSE_ID_MAP = { 'INFO 214':1, 'INFO 247':2, 'MBA 204':3, 'INFO 159':4, 'MBA 290':5 };
+
+// Recurring weekly classes  (dow: 0=Mon … 4=Fri)
+const RECURRING_CLASSES = [
+  { dow:0, start:9.5,  end:11,   title:'Design Thinking', course:'INFO 214', room:'202 South Hall',  prof:'Prof. Ramirez' },
+  { dow:4, start:9.5,  end:11,   title:'Design Thinking', course:'INFO 214', room:'202 South Hall',  prof:'Prof. Ramirez' },
+  { dow:0, start:14,   end:15.5, title:'HCI',             course:'INFO 247', room:'310 Soda Hall',   prof:'Prof. Chen'    },
+  { dow:2, start:14,   end:15.5, title:'HCI',             course:'INFO 247', room:'310 Soda Hall',   prof:'Prof. Chen'    },
+  { dow:1, start:10,   end:11.5, title:'Leadership',      course:'MBA 204',  room:'102 Haas',        prof:'Prof. Williams'},
+  { dow:3, start:10,   end:11.5, title:'Leadership',      course:'MBA 204',  room:'102 Haas',        prof:'Prof. Williams'},
+  { dow:0, start:15.5, end:17,   title:'Data Science',    course:'INFO 159', room:'306 Soda Hall',   prof:'Prof. Kumar'   },
+  { dow:2, start:15.5, end:17,   title:'Data Science',    course:'INFO 159', room:'306 Soda Hall',   prof:'Prof. Kumar'   },
+  { dow:1, start:13,   end:14.5, title:'Product Strategy',course:'MBA 290',  room:'220 Haas',        prof:'Prof. Kim'     },
+  { dow:3, start:13,   end:14.5, title:'Product Strategy',course:'MBA 290',  room:'220 Haas',        prof:'Prof. Kim'     },
+];
+
+// One-off events per date (ISO string key)
+const SPECIFIC_EVENTS = {
+  '2026-03-04': [
+    { start:16,  end:17,   title:'Project Team Check-in',  course:'INFO 247', type:'class',      room:'Zoom',           prof:'Prof. Chen',     note:'Midpoint review — bring your study protocol notes' },
+    { start:19,  end:21,   title:'Study: Case Outline',    course:'MBA 204',  type:'study',      note:'Outline Kotter vs Heifetz argument; draft 3 key claims' },
+  ],
+  '2026-03-05': [
+    { start:18,  end:20,   title:'Study: Prototype Prep',  course:'INFO 214', type:'study',      note:'Focus on interaction flow; sketch 3 key screens in Figma' },
+  ],
+  '2026-03-06': [
+    { start:14,  end:16,   title:'Office Hours',           course:'INFO 214', type:'class',      room:'Zoom',           prof:'Prof. Ramirez',   note:'Bring lo-fi prototype draft; get feedback before presentation' },
+    { start:16.5,end:18,   title:'Study: Prototype Final', course:'INFO 214', type:'study',      note:'Polish screens, refine transitions, rehearse 5-min pitch' },
+  ],
+  '2026-03-07': [
+    { start:9.5, end:11,   title:'Prototype Presentation', course:'INFO 214', type:'assignment', room:'202 South Hall', prof:'Prof. Ramirez',   note:'Bring laptop + printed wireframes', weight:'30%' },
+  ],
+  '2026-03-08': [
+    { start:10,  end:12,   title:'Study: Feedback Notes',  course:'INFO 214', type:'study',      note:'Write critique reflections while fresh; submit by midnight' },
+    { start:14,  end:16,   title:'Study: Usability Report',course:'INFO 247', type:'study',      note:'Start with affinity diagram; aim for 3 major themes' },
+  ],
+  '2026-03-09': [
+    { start:19,  end:21.5, title:'Study: Usability Report',course:'INFO 247', type:'study',      note:'Write findings section; reference Nielsen heuristics' },
+  ],
+  '2026-03-10': [
+    { start:14,  end:15.5, title:'Heuristic Eval Workshop',course:'INFO 247', type:'class',      room:'310 Soda Hall',  prof:'Prof. Chen',     note:'In-class workshop — bring your redesign sketches' },
+  ],
+  '2026-03-11': [
+    { start:10,  end:11.5, title:'Authentic Leadership',   course:'MBA 204',  type:'class',      room:'102 Haas',       prof:'Prof. Williams', note:'Guest speaker: Dr. Angela Park (McKinsey) — attendance mandatory' },
+    { start:19,  end:21,   title:'Study: Case Draft',      course:'MBA 204',  type:'study',      note:'Draft intro + first argument; aim for 800 words tonight' },
+  ],
+  '2026-03-12': [
+    { start:9.5, end:11,   title:'Final Project Workshop', course:'INFO 214', type:'class',      room:'202 South Hall', prof:'Prof. Ramirez',  note:'Kickoff for final project; teams announced' },
+    { start:13,  end:14.5, title:'Pricing Strategy',       course:'MBA 290',  type:'class',      room:'220 Haas',       prof:'Prof. Kim',      note:'Case: Spotify freemium pricing model' },
+    { start:15.5,end:17,   title:'Lab Section',            course:'INFO 159', type:'class',      room:'302 Soda Hall',  prof:'GSI: T. Nguyen', note:'Notebook Q&A — post blockers on Ed before arriving' },
+  ],
+  '2026-03-13': [
+    { start:19,  end:21.5, title:'Study: Case Analysis',   course:'MBA 204',  type:'study',      note:'Write adaptive leadership section; cite Heifetz Chapter 4' },
+  ],
+  '2026-03-16': [
+    { start:18,  end:20,   title:'Study: Redesign Iter.',  course:'INFO 247', type:'study',      note:'Apply top 3 usability fixes; run quick self-heuristic check' },
+  ],
+  '2026-03-17': [
+    { start:19,  end:21,   title:'Study: ML Notebook',     course:'INFO 159', type:'study',      note:'Complete decision tree tasks; tune max_depth hyperparameter' },
+  ],
+  '2026-03-18': [
+    { start:19,  end:21.5, title:'Study: ML Notebook',     course:'INFO 159', type:'study',      note:'Run random forest baseline; write model evaluation writeup' },
+  ],
+  '2026-03-20': [
+    { start:18,  end:20,   title:'Study: Market Analysis', course:'MBA 290',  type:'study',      note:"Competitive landscape section; Porter\u2019s 5 Forces for Notion" },
+  ],
+  '2026-03-23': [
+    { start:18,  end:20,   title:'Study: Redesign Final',  course:'INFO 247', type:'study',      note:'Finalize Figma mockups; add annotations for each screen' },
+  ],
+  '2026-03-25': [
+    { start:18,  end:20,   title:'Study: Leadership Refl.',course:'MBA 204',  type:'study',      note:'Connect personal leadership experience to Kotter framework' },
+  ],
+  '2026-04-01': [
+    { start:19,  end:21,   title:'Study: Project Proposal',course:'INFO 159', type:'study',      note:'Write problem statement + dataset justification (500 words)' },
+  ],
+  '2026-04-09': [
+    { start:18,  end:20,   title:'Study: Strategy Deck',   course:'MBA 290',  type:'study',      note:'Build slides 8–14: segmentation, TAM/SAM/SOM, go-to-market' },
+  ],
+  '2026-04-10': [
+    { start:18,  end:21,   title:'Study: Strategy Final',  course:'MBA 290',  type:'study',      note:'Full rehearsal; time yourself; refine exec summary slide' },
+  ],
+};
+
+// Assignment deadlines shown as header badges on day columns
+const ASSIGNMENT_DEADLINES = {
+  '2026-03-07': [{title:'Prototype Due',        course:'INFO 214'}],
+  '2026-03-08': [{title:'Feedback Notes',       course:'INFO 214'}],
+  '2026-03-10': [{title:'Usability Report',     course:'INFO 247'}],
+  '2026-03-14': [{title:'Case Analysis',        course:'MBA 204' }],
+  '2026-03-19': [{title:'ML Assignment 3',      course:'INFO 159'}],
+  '2026-03-21': [{title:'Market Analysis',      course:'MBA 290' }],
+  '2026-03-24': [{title:'Redesign Iteration',   course:'INFO 247'}],
+  '2026-03-28': [{title:'Leadership Reflection',course:'MBA 204' }],
+  '2026-04-04': [{title:'Project Proposal',     course:'INFO 159'}],
+  '2026-04-11': [{title:'Strategy Presentation',course:'MBA 290' }],
+};
+
+const AGENT_RESPONSES = {
+  default: [
+    "You have 1 urgent deadline this week: the Prototype Presentation on Saturday, March 7 (30% of INFO 214).",
+    "Your most action-critical course right now is Design Thinking & Innovation — the in-class presentation is Friday.",
+    "Across all 5 courses, your next 3 deadlines are: Mar 7 (INFO 214 prototype), Mar 10 (INFO 247 report), and Mar 14 (MBA 204 paper).",
+    "You're 65% through INFO 214 and 52% through INFO 159. Those are your two highest-progress courses.",
+  ],
+  deadline: "Your nearest deadline is the Prototype Presentation for INFO 214 on March 7. After that: Usability Study Report (INFO 247) on March 10, and the Case Analysis Paper (MBA 204) on March 14.",
+  assignment: "INFO 214 has 4 assignments. The next one — Prototype Presentation — is due March 7 and worth 30% of your grade. You still need to submit feedback notes after the critique.",
+  help: "I can answer questions about your deadlines, assignments, course schedules, what to prepare for each class, and more. Just ask!",
+  today: "Today is Thursday, March 5. You have a Design Thinking workshop this afternoon. Tomorrow is your last chance to prepare for the Saturday prototype presentation.",
+  study: "For the prototype presentation (Mar 7), focus on: 1) your problem framing, 2) a clear demo of your feature, and 3) 2–3 key interview insights that back your design decision.",
+};
+
+// ─────────────────────────────────────────────────────────────
+//  STATE
+// ─────────────────────────────────────────────────────────────
+let selectedCourseId = 1;
+let activeSection = "Assignments";
+let voicePanelOpen = false;
+let courseOverlayOpen = false;
+let responseIndex = 0;
+let currentWeekOffset = 0; // 0 = week of Mar 2–8 (week 9)
+
+// ─────────────────────────────────────────────────────────────
+//  RENDER
+// ─────────────────────────────────────────────────────────────
+
+function renderWeek() {
+  const container = document.getElementById("week-days");
+  container.innerHTML = "";
+  WEEK.forEach(day => {
+    const cell = document.createElement("div");
+    cell.className = "day-cell" + (day.today ? " today" : "");
+    cell.title = day.deadline || "";
+    cell.innerHTML = `
+      <div class="day-name">${day.name}</div>
+      <div class="day-num">${day.num}</div>
+      <div class="day-dots">
+        ${day.events.map(e => `<div class="day-dot ${e}"></div>`).join("")}
+      </div>
+    `;
+    container.appendChild(cell);
+  });
+}
+
+function expandedCardHTML(course) {
+  return `
+    <div class="card-label">Selected course</div>
+    <div class="card-title">${course.name}</div>
+    <div class="card-code">${course.code}</div>
+    <div class="card-footer">
+      <div class="card-deadline">
+        <div class="card-deadline-dot ${course.urgency === 'soon' ? 'soon' : ''}"></div>
+        <span>${course.nextItem} · ${course.nextDeadline}</span>
+      </div>
+      <div class="card-progress">
+        <div class="progress-bar"><div class="progress-fill" style="width:${course.progress}%"></div></div>
+        <span class="progress-label">${course.progress}%</span>
+      </div>
+    </div>
+  `;
+}
+
+function compactCardHTML(course) {
+  return `
+    <div class="compact-accent" style="background:${course.colorAccent}"></div>
+    <div class="compact-text">
+      <div class="compact-name">${course.name}</div>
+      <div class="compact-meta">${course.code} · Due ${course.nextDeadline}</div>
+    </div>
+    <div class="compact-dot ${course.urgency === 'soon' ? 'soon' : ''}"></div>
+  `;
+}
+
+function renderCourseStack() {
+  const container = document.getElementById("course-stack");
+  container.innerHTML = "";
+
+  COURSES.forEach((course, i) => {
+    const isExpanded = course.id === selectedCourseId;
+    const card = document.createElement("div");
+    card.className = "course-card " + (isExpanded ? "expanded" : "compact");
+    card.dataset.id = course.id;
+    card.innerHTML = isExpanded ? expandedCardHTML(course) : compactCardHTML(course);
+    card.addEventListener("click", () => {
+      if (isExpanded) openCourseDetail(course.id);
+      else selectCourse(course.id);
+    });
+    container.appendChild(card);
+  });
+}
+
+function dateToStr(d) {
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+}
+
+function getWeekDates(offset) {
+  return Array.from({length:7}, (_,i) => {
+    const d = new Date(BASE_DATE);
+    d.setDate(BASE_DATE.getDate() + offset * 7 + i);
+    return d;
+  });
+}
+
+function renderCalendar() {
+  const dates = getWeekDates(currentWeekOffset);
+  const weekNum = 9 + currentWeekOffset;
+  const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const d0 = dates[0], d6 = dates[6];
+  const rangeStr = d0.getMonth() === d6.getMonth()
+    ? `${MONTHS[d0.getMonth()]} ${d0.getDate()}–${d6.getDate()}, 2026`
+    : `${MONTHS[d0.getMonth()]} ${d0.getDate()} – ${MONTHS[d6.getMonth()]} ${d6.getDate()}, 2026`;
+
+  document.getElementById('cal-week-title').textContent = `Week ${weekNum}`;
+  document.getElementById('cal-week-sub').textContent   = rangeStr;
+  document.getElementById('cal-prev').classList.toggle('disabled', currentWeekOffset === 0);
+  document.getElementById('cal-next').classList.toggle('disabled', currentWeekOffset === 12);
+
+  // Day headers
+  const DAY_NAMES = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const headersEl = document.getElementById('cal-day-headers');
+  headersEl.innerHTML = '<div class="cal-gutter-head"></div>';
+  dates.forEach((date, i) => {
+    const dateStr  = dateToStr(date);
+    const isToday  = dateStr === TODAY_STR;
+    const deadlines = ASSIGNMENT_DEADLINES[dateStr] || [];
+    const hdr = document.createElement('div');
+    hdr.className = 'cal-day-header' + (isToday ? ' today' : '');
+    hdr.innerHTML = `
+      <div class="cal-day-name">${DAY_NAMES[i]}</div>
+      <div class="cal-day-num-wrap"><span class="cal-day-num">${date.getDate()}</span></div>
+      ${deadlines.length ? `<div class="cal-day-badges">${deadlines.map(d=>`<div class="cal-day-badge">${d.title}</div>`).join('')}</div>` : ''}
+    `;
+    headersEl.appendChild(hdr);
+  });
+
+  // Body
+  const body = document.getElementById('cal-body');
+  body.innerHTML = '';
+  const timeGrid = document.createElement('div');
+  timeGrid.className = 'cal-time-grid';
+
+  // Time labels
+  const timeCol = document.createElement('div');
+  timeCol.className = 'cal-time-col';
+  const NUM_HOURS = CAL_END_HOUR - CAL_START_HOUR;
+  for (let h = CAL_START_HOUR; h < CAL_END_HOUR; h++) {
+    const lbl = document.createElement('div');
+    lbl.className = 'cal-time-label';
+    lbl.textContent = h === 12 ? '12 PM' : h < 12 ? `${h} AM` : `${h-12} PM`;
+    timeCol.appendChild(lbl);
+  }
+  timeGrid.appendChild(timeCol);
+
+  // Days wrapper + grid
+  const daysWrapper = document.createElement('div');
+  daysWrapper.className = 'cal-days-wrapper';
+  const daysGrid = document.createElement('div');
+  daysGrid.className = 'cal-days-grid';
+
+  dates.forEach((date, dayIdx) => {
+    const dateStr = dateToStr(date);
+    const dayCol  = document.createElement('div');
+    dayCol.className = 'cal-day-col';
+
+    // Hour slots (grid lines + height)
+    for (let h = 0; h < NUM_HOURS; h++) {
+      const slot = document.createElement('div');
+      slot.className = 'cal-hour-slot';
+      dayCol.appendChild(slot);
+    }
+
+    // Collect events
+    const events = [];
+    // Recurring classes (Mon–Fri only)
+    if (dayIdx < 5) {
+      RECURRING_CLASSES.forEach(rc => {
+        if (rc.dow === dayIdx) {
+          events.push({ start:rc.start, end:rc.end, title:rc.title, course:rc.course,
+            sub:rc.course, type:'class', color:CLASS_COLORS[rc.course]||'rgba(180,155,235,0.82)',
+            room:rc.room, prof:rc.prof });
+        }
+      });
+    }
+    // Specific one-off events
+    (SPECIFIC_EVENTS[dateStr]||[]).forEach(ev => {
+      const color = ev.type==='study' ? STUDY_COLOR : ev.type==='assignment' ? ASSIGN_COLOR
+                    : (CLASS_COLORS[ev.course]||'rgba(180,155,235,0.82)');
+      events.push({ start:ev.start, end:ev.end, title:ev.title, course:ev.course,
+        sub:ev.sub||ev.course, type:ev.type, color,
+        room:ev.room||null, prof:ev.prof||null, note:ev.note||null, weight:ev.weight||null });
+    });
+
+    // Render event blocks
+    events.forEach(ev => {
+      if (ev.end <= CAL_START_HOUR || ev.start >= CAL_END_HOUR) return;
+      const s = Math.max(ev.start, CAL_START_HOUR);
+      const e = Math.min(ev.end,   CAL_END_HOUR);
+      const top    = (s - CAL_START_HOUR) * HOUR_HEIGHT;
+      const height = Math.max((e - s) * HOUR_HEIGHT - 3, 14);
+      const block  = document.createElement('div');
+      block.className = 'cal-event';
+      block.style.cssText = `top:${top}px;height:${height}px;background:${ev.color};`;
+      block.innerHTML = `<div class="cal-event-title">${ev.title}</div>`
+        + (height > 22 && ev.sub ? `<div class="cal-event-sub">${ev.sub}</div>` : '');
+      // Click: open popup (+ select course for class events)
+      block.addEventListener('click', clickEv => {
+        clickEv.stopPropagation();
+        showCalPopup(ev, clickEv.clientX, clickEv.clientY);
+        if (ev.type === 'class' && COURSE_ID_MAP[ev.course]) {
+          selectCourse(COURSE_ID_MAP[ev.course]);
+        }
+      });
+      dayCol.appendChild(block);
+    });
+
+    daysGrid.appendChild(dayCol);
+  });
+
+  daysWrapper.appendChild(daysGrid);
+
+  // Current-time line (only if today is in this week's range)
+  const todayIdx = dates.findIndex(d => dateToStr(d) === TODAY_STR);
+  if (todayIdx >= 0) {
+    const nowH = TODAY_DATE.getHours() + TODAY_DATE.getMinutes() / 60;
+    if (nowH >= CAL_START_HOUR && nowH < CAL_END_HOUR) {
+      const nowLine = document.createElement('div');
+      nowLine.id = 'cal-now-line';
+      nowLine.style.top = `${(nowH - CAL_START_HOUR) * HOUR_HEIGHT}px`;
+      daysWrapper.appendChild(nowLine);
+    }
+  }
+
+  timeGrid.appendChild(daysWrapper);
+  body.appendChild(timeGrid);
+
+  // Auto-scroll: show 8 AM or slightly before current hour
+  const scrollTarget = todayIdx >= 0
+    ? Math.max(0, (TODAY_DATE.getHours() - CAL_START_HOUR - 1.5) * HOUR_HEIGHT)
+    : 1 * HOUR_HEIGHT;
+  body.scrollTop = scrollTarget;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  CALENDAR POPUP
+// ─────────────────────────────────────────────────────────────
+
+function formatHour(h) {
+  const hr   = Math.floor(h);
+  const min  = Math.round((h - hr) * 60);
+  const ampm = hr < 12 ? 'AM' : 'PM';
+  const dh   = hr > 12 ? hr - 12 : hr === 0 ? 12 : hr;
+  return min === 0 ? `${dh} ${ampm}` : `${dh}:${String(min).padStart(2,'0')} ${ampm}`;
+}
+
+function showCalPopup(ev, clientX, clientY) {
+  const popup = document.getElementById('cal-popup');
+  const card  = document.getElementById('cal-popup-card');
+
+  // Accent bar
+  card.querySelector('.cal-popup-accent').style.background = ev.color;
+
+  // Type label
+  const typeLabel = { class:'Class', study:'Study Session', assignment:'Assignment' }[ev.type] || ev.type;
+  card.querySelector('.cal-popup-type').textContent = typeLabel;
+
+  // Full course name for class events
+  let fullTitle = ev.title;
+  if (ev.type === 'class' && COURSE_ID_MAP[ev.course]) {
+    const cd = COURSES.find(c => c.id === COURSE_ID_MAP[ev.course]);
+    if (cd) fullTitle = cd.name;
+  }
+  card.querySelector('.cal-popup-title').textContent = fullTitle;
+  card.querySelector('.cal-popup-course').textContent = ev.course ? `${ev.course} · Spring 2026` : 'Spring 2026';
+
+  // Detail rows
+  const rowsEl = card.querySelector('.cal-popup-rows');
+  rowsEl.innerHTML = '';
+  const row = (icon, text) => `<div class="cal-popup-row"><span class="cal-popup-row-icon">${icon}</span><span>${text}</span></div>`;
+  rowsEl.innerHTML += row('⏱', `${formatHour(ev.start)} – ${formatHour(ev.end)}`);
+  if (ev.room)   rowsEl.innerHTML += row('📍', ev.room);
+  if (ev.prof)   rowsEl.innerHTML += row('👤', ev.prof);
+  if (ev.weight) rowsEl.innerHTML += row('📊', `${ev.weight} of final grade`);
+  if (ev.note)   rowsEl.innerHTML += row('💡', ev.note);
+
+  // Action button — only for class events
+  const actionEl = card.querySelector('.cal-popup-action');
+  if (ev.type === 'class' && COURSE_ID_MAP[ev.course]) {
+    actionEl.style.display = 'flex';
+    actionEl.innerHTML = '<span>View course details</span><span style="opacity:0.6">→</span>';
+    actionEl.onclick = () => { selectCourse(COURSE_ID_MAP[ev.course]); hideCalPopup(); };
+  } else {
+    actionEl.style.display = 'none';
+  }
+
+  // Show first so we can measure height
+  popup.classList.add('open');
+  requestAnimationFrame(() => {
+    const W = card.offsetWidth, H = card.offsetHeight;
+    let left = clientX + 14, top = clientY - 36;
+    if (left + W > window.innerWidth  - 12) left = clientX - W - 14;
+    if (top  + H > window.innerHeight - 12) top  = window.innerHeight - H - 12;
+    if (top < 12) top = 12;
+    card.style.left = left + 'px';
+    card.style.top  = top  + 'px';
+  });
+}
+
+function hideCalPopup() {
+  document.getElementById('cal-popup').classList.remove('open');
+}
+
+function renderNextSteps() {
+  const course = COURSES.find(c => c.id === selectedCourseId);
+  const panel = document.getElementById("course-detail-panel");
+  panel.innerHTML = "";
+
+  // Header
+  panel.innerHTML += `
+    <div class="panel-eyebrow">Selected course</div>
+    <div class="panel-title">${course.name}</div>
+    <div class="panel-subtitle">${course.code} · Next: ${course.nextItem} on ${course.nextDeadline}</div>
+  `;
+
+  // Roadmap
+  const roadmap = document.createElement("div");
+  roadmap.className = "roadmap";
+  course.nextSteps.forEach((step, i) => {
+    const isLast = i === course.nextSteps.length - 1;
+    const item = document.createElement("div");
+    item.className = "roadmap-item" + (step.done ? " done-item" : "");
+    item.innerHTML = `
+      <div class="roadmap-line-wrap">
+        <div class="roadmap-node ${step.done ? 'done' : step.current ? 'current' : ''}"></div>
+        ${!isLast ? '<div class="roadmap-connector"></div>' : ''}
+      </div>
+      <div class="roadmap-content">
+        <div class="roadmap-step-label">${step.label}</div>
+        <div class="roadmap-step-title">${step.title}</div>
+        ${step.meta ? `<div class="roadmap-step-meta">${step.meta}</div>` : ''}
+      </div>
+    `;
+    item.addEventListener("click", () => openCourseDetail(course.id));
+    roadmap.appendChild(item);
+  });
+  panel.appendChild(roadmap);
+
+  // Divider
+  panel.innerHTML += `<div class="panel-divider"></div>`;
+
+  // Upcoming deadlines
+  panel.innerHTML += `<div class="upcoming-title">All upcoming deadlines</div>`;
+  course.upcoming.forEach(item => {
+    const el = document.createElement("div");
+    el.className = "upcoming-item";
+    el.innerHTML = `
+      <div class="upcoming-color" style="background:${course.colorAccent}"></div>
+      <div class="upcoming-text">
+        <div class="upcoming-name">${item.name}</div>
+        <div class="upcoming-course">${course.code} · ${item.weight}</div>
+      </div>
+      <div class="upcoming-due">${item.due}</div>
+    `;
+    el.addEventListener("click", () => openCourseDetail(course.id));
+    panel.appendChild(el);
+  });
+}
+
+function renderOverlay(courseId) {
+  const course = COURSES.find(c => c.id === courseId);
+  document.getElementById("overlay-title").textContent = course.name;
+  document.getElementById("overlay-code").textContent = course.code + " · Spring 2026";
+
+  const sections = Object.keys(course.sections);
+  const navEl = document.getElementById("section-nav");
+  navEl.innerHTML = "";
+  sections.forEach(sec => {
+    const tab = document.createElement("div");
+    tab.className = "section-tab" + (sec === activeSection ? " active" : "");
+    tab.textContent = sec;
+    tab.addEventListener("click", () => {
+      activeSection = sec;
+      renderOverlay(courseId);
+    });
+    navEl.appendChild(tab);
+  });
+
+  const contentEl = document.getElementById("section-content");
+  contentEl.innerHTML = "";
+
+  const items = course.sections[activeSection] || [];
+  items.forEach(item => {
+    const el = document.createElement("div");
+    el.className = "list-item";
+    el.innerHTML = `
+      <div class="list-item-icon">${item.icon}</div>
+      <div class="list-item-text">
+        <div class="list-item-title">${item.title}</div>
+        <div class="list-item-meta">${item.meta || ""}</div>
+      </div>
+      <div class="list-item-right">
+        ${item.right === "upcoming" ? '<span class="badge-due">Due soon</span>' : item.right === "done" ? '<span style="color:var(--text-low);font-size:10px">Done</span>' : ""}
+      </div>
+    `;
+    contentEl.appendChild(el);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────
+//  ACTIONS
+// ─────────────────────────────────────────────────────────────
+
+function selectCourse(id) {
+  if (id === selectedCourseId) return;
+  const prevId = selectedCourseId;
+  selectedCourseId = id;
+
+  // Update cards in-place so CSS transitions fire
+  document.querySelectorAll('.course-card').forEach(card => {
+    const cid = parseInt(card.dataset.id);
+    const course = COURSES.find(c => c.id === cid);
+    if (cid === id) {
+      card.className = 'course-card expanded';
+      card.innerHTML = expandedCardHTML(course);
+      card.onclick = () => openCourseDetail(cid);
+    } else {
+      card.className = 'course-card compact';
+      card.innerHTML = compactCardHTML(course);
+      card.onclick = () => selectCourse(cid);
+    }
+  });
+
+  renderNextSteps();
+}
+
+function openCourseDetail(id) {
+  courseOverlayOpen = true;
+  activeSection = "Assignments";
+  const overlay = document.getElementById("course-overlay");
+  overlay.classList.add("open");
+  renderOverlay(id);
+  // If a different course was selected via the overlay, sync the stack
+  if (id !== selectedCourseId) selectCourse(id);
+  else renderNextSteps();
+}
+
+function closeCourseDetail() {
+  courseOverlayOpen = false;
+  const overlay = document.getElementById("course-overlay");
+  overlay.classList.remove("open");
+}
+
+function toggleVoicePanel() {
+  voicePanelOpen = !voicePanelOpen;
+  const panel = document.getElementById("voice-panel");
+  const orb = document.getElementById("voice-orb");
+  if (voicePanelOpen) {
+    panel.style.display = "flex";
+    setTimeout(() => panel.classList.add("open"), 10);
+    orb.classList.add("listening");
+    if (document.getElementById("chat-messages").children.length === 0) {
+      addAgentMessage("Hi Lena! I'm your academic assistant. You have 1 urgent deadline this week. What would you like to know?");
+    }
+  } else {
+    panel.classList.remove("open");
+    orb.classList.remove("listening");
+    setTimeout(() => { panel.style.display = "none"; }, 280);
+  }
+}
+
+function addAgentMessage(text) {
+  const msgs = document.getElementById("chat-messages");
+  const el = document.createElement("div");
+  el.className = "msg agent";
+  el.textContent = text;
+  msgs.appendChild(el);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function addUserMessage(text) {
+  const msgs = document.getElementById("chat-messages");
+  const el = document.createElement("div");
+  el.className = "msg user";
+  el.textContent = text;
+  msgs.appendChild(el);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+function showTyping() {
+  const msgs = document.getElementById("chat-messages");
+  const el = document.createElement("div");
+  el.className = "msg agent";
+  el.id = "typing-indicator";
+  el.innerHTML = `<div class="typing-dots"><span></span><span></span><span></span></div>`;
+  msgs.appendChild(el);
+  msgs.scrollTop = msgs.scrollHeight;
+  return el;
+}
+
+function getAgentResponse(text) {
+  const lower = text.toLowerCase();
+  if (lower.includes("deadline") || lower.includes("due") || lower.includes("when")) return AGENT_RESPONSES.deadline;
+  if (lower.includes("assignment") || lower.includes("task")) return AGENT_RESPONSES.assignment;
+  if (lower.includes("today") || lower.includes("now")) return AGENT_RESPONSES.today;
+  if (lower.includes("study") || lower.includes("prepare") || lower.includes("presentation")) return AGENT_RESPONSES.study;
+  if (lower.includes("help") || lower.includes("what can")) return AGENT_RESPONSES.help;
+  return AGENT_RESPONSES.default[responseIndex++ % AGENT_RESPONSES.default.length];
+}
+
+function sendMessage() {
+  const input = document.getElementById("voice-input");
+  const text = input.value.trim();
+  if (!text) return;
+  input.value = "";
+  addUserMessage(text);
+  const typing = showTyping();
+  setTimeout(() => {
+    typing.remove();
+    addAgentMessage(getAgentResponse(text));
+  }, 900 + Math.random() * 400);
+}
+
+// ─────────────────────────────────────────────────────────────
+//  EVENT LISTENERS
+// ─────────────────────────────────────────────────────────────
+
+document.getElementById("voice-orb").addEventListener("click", toggleVoicePanel);
+document.getElementById("voice-panel-close").addEventListener("click", toggleVoicePanel);
+document.getElementById("overlay-close").addEventListener("click", closeCourseDetail);
+document.getElementById("overlay-backdrop").addEventListener("click", closeCourseDetail);
+
+document.getElementById("voice-send").addEventListener("click", sendMessage);
+document.getElementById("voice-input").addEventListener("keydown", e => {
+  if (e.key === "Enter") sendMessage();
+});
+
+document.getElementById("cal-prev").addEventListener("click", () => {
+  if (currentWeekOffset > 0) { currentWeekOffset--; renderCalendar(); }
+});
+document.getElementById("cal-next").addEventListener("click", () => {
+  if (currentWeekOffset < 12) { currentWeekOffset++; renderCalendar(); }
+});
+document.getElementById('cal-popup-backdrop').addEventListener('click', hideCalPopup);
+document.getElementById('cal-popup-close').addEventListener('click', hideCalPopup);
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideCalPopup(); });
+
+// ─────────────────────────────────────────────────────────────
+//  INIT
+// ─────────────────────────────────────────────────────────────
+renderCourseStack();
+renderNextSteps();
+renderCalendar();
+</script>
+</body>
+</html>
